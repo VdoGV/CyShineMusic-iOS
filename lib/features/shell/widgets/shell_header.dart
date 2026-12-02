@@ -7,6 +7,32 @@ import '../../songs/songs_toolbar_state.dart';
 import '../shell_route_utils.dart';
 import 'library_view_menu.dart';
 
+/// 壳内子页面统一的返回逻辑：优先回退导航栈；无栈可退（深链直接进入）
+/// 时按页面所属分区回到顶级页。与 AppShell 的系统返回键处理一致。
+void navigateShellBack(
+  BuildContext context, {
+  required String location,
+  required String playlistBackLocation,
+}) {
+  FocusManager.instance.primaryFocus?.unfocus();
+  if (context.canPop()) {
+    context.pop();
+    return;
+  }
+  if (location == '/downloads' || location == '/songs/search') {
+    context.go('/songs');
+  } else if (location == '/settings/sources' ||
+      location == '/settings/webdav' ||
+      location == '/settings/equalizer' ||
+      location == '/debug') {
+    context.go('/settings');
+  } else if (location.startsWith('/playlists/')) {
+    context.go(playlistBackLocation);
+  } else {
+    context.go('/');
+  }
+}
+
 class ShellHeader extends ConsumerWidget {
   const ShellHeader({
     super.key,
@@ -44,27 +70,29 @@ class ShellHeader extends ConsumerWidget {
       );
     }
 
+    final topLevel =
+        location == '/' || location == '/songs' || location == '/settings';
     return ShellSectionHeader(
       title: headerTitle,
       compact: compact,
       fontSize: onlineCollectionDetail ? 18 : (compact ? 22 : null),
-      leading: location == '/playlists/import'
-          ? IconButton(
+      // 除三个顶级页外，所有子层级都给一个可见的返回箭头，
+      // 不必再点底部导航栏退出；与视频类 App 的详情页交互一致。
+      leading: topLevel
+          ? null
+          : IconButton(
               tooltip: '返回上一页',
-              onPressed: () {
-                if (context.canPop()) {
-                  context.pop();
-                } else {
-                  context.go(playlistBackLocation);
-                }
-              },
+              onPressed: () => navigateShellBack(
+                context,
+                location: location,
+                playlistBackLocation: playlistBackLocation,
+              ),
               icon: Icon(
                 Icons.arrow_back_ios_new_rounded,
                 color: scheme.onSurface,
                 size: 21,
               ),
-            )
-          : null,
+            ),
     );
   }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/api/music_api.dart';
 import '../shell/shell_bottom_area.dart';
@@ -122,6 +123,17 @@ class _OnlinePlaylistDetailPageState
     cache[_identity] = summary;
   }
 
+  /// 左上角返回箭头：优先回退导航栈；深链直接打开时栈里没有发现页，
+  /// 退回发现首页，避免点了没反应。
+  void _handleBack() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/');
+    }
+  }
+
   @override
   void dispose() {
     _scrollController.dispose();
@@ -162,6 +174,7 @@ class _OnlinePlaylistDetailPageState
         playlistId: widget.playlistId,
         kind: widget.kind,
         carPadModeEnabled: carPadModeEnabled,
+        onBack: _handleBack,
       ),
       error: (error, _) => _DetailError(
         summary: _summary,
@@ -171,6 +184,7 @@ class _OnlinePlaylistDetailPageState
         message: _friendlyError(error),
         onRetry: () => ref.invalidate(onlinePlaylistDetailProvider(_key)),
         carPadModeEnabled: carPadModeEnabled,
+        onBack: _handleBack,
       ),
       data: (playlist) => _buildPlaylist(
         context,
@@ -338,6 +352,7 @@ class _OnlinePlaylistDetailPageState
                     topBar: ImmersivePlaylistTopBar(
                       title: _detailLabel,
                       onImage: false,
+                      onBack: _handleBack,
                     ),
                     infoPane: PlaylistWideInfoPane(
                       artworkProvider: artworkProvider,
@@ -391,6 +406,7 @@ class _OnlinePlaylistDetailPageState
                               ),
                               topBar: ImmersivePlaylistTopBar(
                                 title: _detailLabel,
+                                onBack: _handleBack,
                               ),
                             ),
                           ),
@@ -586,6 +602,7 @@ class _DetailLoading extends StatelessWidget {
     required this.playlistId,
     required this.kind,
     required this.carPadModeEnabled,
+    required this.onBack,
   });
 
   final PlaylistSummary? summary;
@@ -593,6 +610,7 @@ class _DetailLoading extends StatelessWidget {
   final String playlistId;
   final OnlineCollectionKind kind;
   final bool carPadModeEnabled;
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -645,6 +663,7 @@ class _DetailLoading extends StatelessWidget {
                     topBar: ImmersivePlaylistTopBar(
                       title: detailLabel,
                       onImage: false,
+                      onBack: onBack,
                     ),
                     infoPane: PlaylistWideInfoPane(
                       artworkProvider: artworkProvider,
@@ -691,7 +710,10 @@ class _DetailLoading extends StatelessWidget {
                             playlistId,
                             kind: kind,
                           ),
-                          topBar: ImmersivePlaylistTopBar(title: detailLabel),
+                          topBar: ImmersivePlaylistTopBar(
+                            title: detailLabel,
+                            onBack: onBack,
+                          ),
                         ),
                       ),
                       SliverToBoxAdapter(
@@ -727,6 +749,7 @@ class _DetailError extends StatelessWidget {
     required this.message,
     required this.onRetry,
     required this.carPadModeEnabled,
+    required this.onBack,
   });
 
   final PlaylistSummary? summary;
@@ -736,6 +759,7 @@ class _DetailError extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
   final bool carPadModeEnabled;
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -796,6 +820,7 @@ class _DetailError extends StatelessWidget {
                     topBar: ImmersivePlaylistTopBar(
                       title: detailLabel,
                       onImage: false,
+                      onBack: onBack,
                     ),
                     infoPane: PlaylistWideInfoPane(
                       artworkProvider: artworkProvider,
@@ -823,7 +848,10 @@ class _DetailError extends StatelessWidget {
                             playlistId,
                             kind: kind,
                           ),
-                          topBar: ImmersivePlaylistTopBar(title: detailLabel),
+                          topBar: ImmersivePlaylistTopBar(
+                            title: detailLabel,
+                            onBack: onBack,
+                          ),
                         ),
                       ),
                       SliverToBoxAdapter(

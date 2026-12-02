@@ -879,7 +879,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(BackdropFilter), findsNothing);
-      expect(find.byTooltip('返回上一页'), findsNothing);
+      // 详情页自绘顶栏：自带返回箭头。
+      expect(find.byTooltip('返回上一页'), findsOneWidget);
       expect(find.text('播放全部'), findsOneWidget);
       expect(find.byTooltip('选择音质下载'), findsWidgets);
       await tester.tap(find.text('收藏歌单'));

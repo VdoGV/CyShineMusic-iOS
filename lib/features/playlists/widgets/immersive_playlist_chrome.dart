@@ -439,11 +439,16 @@ class ImmersivePlaylistTopBar extends StatelessWidget {
     this.leading,
     this.actions = const [],
     this.onImage = true,
+    this.onBack,
   });
 
   final String title;
   final Widget? leading;
   final List<Widget> actions;
+
+  /// 非 null 时在标题左侧显示返回箭头。与视频类 App 的详情页一致：
+  /// 点一下即可回到上一级，不必再点底部导航栏。
+  final VoidCallback? onBack;
 
   /// true = 压在头图上（白字 + 阴影）；false = 直接放在 surface 上，
   /// 前景跟随主题（宽屏分栏没有头图，白字在浅色主题下不可见）。
@@ -471,6 +476,10 @@ class ImmersivePlaylistTopBar extends StatelessWidget {
             height: 48,
             child: Row(
               children: [
+                if (onBack != null) ...[
+                  _ImmersiveBackButton(onPressed: onBack!, onImage: onImage),
+                  const SizedBox(width: 2),
+                ],
                 if (leading != null) ...[leading!, const SizedBox(width: 4)],
                 Expanded(
                   child: Text(
@@ -483,6 +492,37 @@ class ImmersivePlaylistTopBar extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 沉浸式详情页左上角的返回箭头。仿视频类 App：无底色、白色 chevron、
+/// 带轻微投影以便在封面图上清晰可见；触控区保持 44×44。
+class _ImmersiveBackButton extends StatelessWidget {
+  const _ImmersiveBackButton({required this.onPressed, required this.onImage});
+
+  final VoidCallback onPressed;
+  final bool onImage;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox.square(
+      dimension: 44,
+      child: IconButton(
+        tooltip: '返回上一页',
+        onPressed: onPressed,
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.compact,
+        icon: Icon(
+          Icons.chevron_left_rounded,
+          size: 30,
+          color: onImage ? Colors.white : scheme.onSurface,
+          shadows: onImage
+              ? const [Shadow(color: Color(0x85000000), blurRadius: 8)]
+              : null,
         ),
       ),
     );

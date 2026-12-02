@@ -31,7 +31,22 @@ class LeaderboardsPage extends ConsumerWidget {
         children: [
           // 发现区页面自绘顶栏，AppShell 对发现区路由不占顶栏空间：这样
           // 打开榜单详情时导航器高度不变，容器变换展开期间列表不会跳动。
-          const ShellSectionHeader(title: '排行榜'),
+          ShellSectionHeader(
+            title: '排行榜',
+            leading: IconButton(
+              tooltip: '返回上一页',
+              onPressed: () => navigateShellBack(
+                context,
+                location: '/discover/leaderboards/${source.code}',
+                playlistBackLocation: '/songs',
+              ),
+              icon: Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: Theme.of(context).colorScheme.onSurface,
+                size: 21,
+              ),
+            ),
+          ),
           Expanded(
             child: _buildBoards(
               context,

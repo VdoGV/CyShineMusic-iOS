@@ -86,6 +86,16 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
         : location;
   }
 
+  /// 左上角返回箭头：优先回退导航栈；深链直接打开时回到歌单管理页。
+  void _handleBack() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/playlists');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -130,7 +140,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
         downloadableCount: 0,
         selectedCount: 0,
       );
-      return const _MissingImmersivePlaylist();
+      return _MissingImmersivePlaylist(onBack: _handleBack);
     }
 
     final history = ref.watch(downloadHistoryProvider);
@@ -527,6 +537,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     return ImmersivePlaylistTopBar(
       title: '歌单详情',
       onImage: onImage,
+      onBack: _handleBack,
       actions: [
         ImmersiveTopIconButton(
           tooltip: '搜索歌单歌曲',
@@ -1227,7 +1238,9 @@ class _PlaylistSummaryIconButton extends StatelessWidget {
 }
 
 class _MissingImmersivePlaylist extends StatelessWidget {
-  const _MissingImmersivePlaylist();
+  const _MissingImmersivePlaylist({required this.onBack});
+
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -1243,11 +1256,14 @@ class _MissingImmersivePlaylist extends StatelessWidget {
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
               ),
-              slivers: const [
+              slivers: [
                 SliverToBoxAdapter(
                   child: ImmersivePlaylistHeader(
                     artworkProvider: null,
-                    topBar: ImmersivePlaylistTopBar(title: '歌单详情'),
+                    topBar: ImmersivePlaylistTopBar(
+                      title: '歌单详情',
+                      onBack: onBack,
+                    ),
                   ),
                 ),
                 SliverToBoxAdapter(
