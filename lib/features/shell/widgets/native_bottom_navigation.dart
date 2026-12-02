@@ -8,9 +8,11 @@ import '../player_transition.dart';
 import '../shell_navigation.dart';
 import 'floating_player_bar.dart';
 import 'toolbar_metrics.dart';
+import 'trapezoid_nav_bar.dart';
 
 // Breathing room above and below the floating player inside the native strip.
-const double _playerVerticalPadding = 6;
+// 底部留白整体下调，胶囊更贴近梯形导航栏。
+const double _playerVerticalPadding = 4;
 
 double miniPlayerHeight(BuildContext context) {
   final scaler = MediaQuery.textScalerOf(context);
@@ -29,7 +31,7 @@ double nativeBottomAreaHeight(
   BuildContext context, {
   required bool showPlayer,
 }) =>
-    (NavigationBarTheme.of(context).height ?? 80) +
+    trapezoidNavHeight +
     MediaQuery.paddingOf(context).bottom +
     (showPlayer ? nativeFloatingPlayerExtent(context) : 0);
 
@@ -92,42 +94,21 @@ class NativeBottomNavigation extends ConsumerWidget {
         // the shell stack nothing has consumed the status bar inset yet, so
         // without this it grows by the status bar height and overlaps content
         // that nativeBottomAreaHeight never reserved.
-        MediaQuery.removePadding(
-          context: context,
-          removeTop: true,
-          child: FadeTransition(
-            opacity: transition == null
-                ? const AlwaysStoppedAnimation(1)
-                : ReverseAnimation(
-                    transition.progress.drive(const PlayerPhase(0, 0.2)),
-                  ),
-            child: NavigationBar(
-              key: const ValueKey('native-navigation-bar'),
-              selectedIndex: selectedIndex,
-              onDestinationSelected: (index) => navigateToShellTab(
-                context,
-                ref,
-                location,
-                routeLocation,
-                const ['/', '/songs', '/settings'][index],
-              ),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.explore_outlined),
-                  selectedIcon: Icon(Icons.explore_rounded),
-                  label: '发现',
+        FadeTransition(
+          opacity: transition == null
+              ? const AlwaysStoppedAnimation(1)
+              : ReverseAnimation(
+                  transition.progress.drive(const PlayerPhase(0, 0.2)),
                 ),
-                NavigationDestination(
-                  icon: Icon(Icons.library_music_outlined),
-                  selectedIcon: Icon(Icons.library_music_rounded),
-                  label: '歌曲',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings_rounded),
-                  label: '设置',
-                ),
-              ],
+          child: TrapezoidBottomNavigationBar(
+            key: const ValueKey('native-navigation-bar'),
+            selectedIndex: selectedIndex,
+            onDestinationSelected: (index) => navigateToShellTab(
+              context,
+              ref,
+              location,
+              routeLocation,
+              const ['/', '/songs', '/settings'][index],
             ),
           ),
         ),

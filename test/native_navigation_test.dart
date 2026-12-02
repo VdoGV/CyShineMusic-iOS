@@ -20,6 +20,7 @@ import 'package:cy_shine_music/features/shell/shell_navigation.dart';
 import 'package:cy_shine_music/features/shell/widgets/bottom_toolbar.dart';
 import 'package:cy_shine_music/features/shell/widgets/dual_capsule_bottom_navigation.dart';
 import 'package:cy_shine_music/features/shell/widgets/mini_player_bar.dart';
+import 'package:cy_shine_music/features/shell/widgets/trapezoid_nav_bar.dart';
 import 'package:cy_shine_music/features/songs/songs_toolbar_state.dart';
 import 'package:cy_shine_music/router.dart';
 import 'package:cy_shine_music/theme/app_theme.dart';
@@ -33,7 +34,7 @@ void main() {
     tester,
   ) async {
     final harness = await _pumpApp(tester, native: false);
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(TrapezoidBottomNavigationBar), findsNothing);
     expect(find.byTooltip('播放页'), findsOneWidget);
 
     await tester.drag(find.byType(BottomToolbar), const Offset(-180, 0));
@@ -53,7 +54,7 @@ void main() {
     await _pumpUi(tester);
     expect(harness.location, '/settings');
     expect(find.byType(BottomToolbar), findsNothing);
-    expect(find.byType(NavigationBar).hitTestable(), findsOneWidget);
+    expect(find.byType(TrapezoidBottomNavigationBar).hitTestable(), findsOneWidget);
     expect(_miniPlayer.hitTestable(), findsOneWidget);
     expect(harness.controller.snapshot.track?.id, _track.id);
     expect(harness.controller.snapshot.playing, isTrue);
@@ -64,7 +65,7 @@ void main() {
     await _pumpUi(tester);
     await tester.tap(find.text('单胶囊').last);
     await _pumpUi(tester);
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(TrapezoidBottomNavigationBar), findsNothing);
     expect(find.byTooltip('播放页'), findsOneWidget);
     expect(harness.location, '/settings');
     expect(harness.controller.snapshot.playing, isTrue);
@@ -130,7 +131,7 @@ void main() {
     'native player is visible for tracks and loading, including pause',
     (tester) async {
       final harness = await _pumpApp(tester, initialState: const PlayerState());
-      expect(find.byType(NavigationDestination), findsNWidgets(3));
+      expect(find.byType(TrapezoidNavButton), findsNWidgets(3));
       expect(find.byTooltip('播放页'), findsNothing);
       expect(_miniPlayer, findsNothing);
 
@@ -144,7 +145,7 @@ void main() {
       harness.controller.seed(const PlayerState());
       await _pumpUi(tester);
       expect(_miniPlayer, findsNothing);
-      expect(find.byType(NavigationBar).hitTestable(), findsOneWidget);
+      expect(find.byType(TrapezoidBottomNavigationBar).hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -154,7 +155,7 @@ void main() {
     (tester) async {
       await _pumpApp(tester);
       final playerRect = tester.getRect(_miniPlayer);
-      final navigationRect = tester.getRect(find.byType(NavigationBar));
+      final navigationRect = tester.getRect(find.byType(TrapezoidBottomNavigationBar));
       expect(
         tester.getCenter(find.byType(MiniPlayerBar)).dy,
         closeTo(playerRect.center.dy, 0.01),
@@ -178,7 +179,7 @@ void main() {
       );
       await _pumpUi(tester);
       expect(tester.getRect(_miniPlayer), playerRect);
-      expect(tester.getRect(find.byType(NavigationBar)), navigationRect);
+      expect(tester.getRect(find.byType(TrapezoidBottomNavigationBar)), navigationRect);
       expect(_miniPlayer.hitTestable(), findsOneWidget);
       await _tapTab(tester, '发现');
       final categoryFab = find.byKey(const ValueKey('discovery-category-fab'));
@@ -231,13 +232,13 @@ void main() {
         initialLocation: '/settings/webdav',
       );
       expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        tester.widget<TrapezoidBottomNavigationBar>(find.byType(TrapezoidBottomNavigationBar)).selectedIndex,
         2,
       );
       await _tapTab(tester, '歌曲');
       expect(harness.location, '/songs');
       expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        tester.widget<TrapezoidBottomNavigationBar>(find.byType(TrapezoidBottomNavigationBar)).selectedIndex,
         1,
       );
       await _tapTab(tester, '设置');
@@ -260,7 +261,7 @@ void main() {
       tester.widget<PlayerPage>(find.byType(PlayerPage)).returnLocation,
       origin,
     );
-    expect(find.byType(NavigationBar).hitTestable(), findsNothing);
+    expect(find.byType(TrapezoidBottomNavigationBar).hitTestable(), findsNothing);
     await tester.binding.handlePopRoute();
     await _pumpUi(tester);
     expect(harness.location, origin);
@@ -395,7 +396,7 @@ void main() {
       expect(player.progress.value, inExclusiveRange(0, .2));
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(TrapezoidBottomNavigationBar),
           matching: find.text('歌曲'),
         ),
       );
@@ -561,7 +562,7 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 280);
       await _pumpUi(tester);
       expect(_miniPlayer.hitTestable(), findsNothing);
-      expect(find.byType(NavigationBar).hitTestable(), findsNothing);
+      expect(find.byType(TrapezoidBottomNavigationBar).hitTestable(), findsNothing);
       tester.view.resetViewInsets();
       await _pumpUi(tester);
       expect(_miniPlayer.hitTestable(), findsOneWidget);
@@ -582,7 +583,7 @@ void main() {
         isFalse,
       );
       expect(_miniPlayer.hitTestable(), findsOneWidget);
-      expect(find.byType(NavigationBar).hitTestable(), findsOneWidget);
+      expect(find.byType(TrapezoidBottomNavigationBar).hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -598,7 +599,7 @@ void main() {
         initialLocation: '/downloads',
       );
       final playerRect = tester.getRect(_miniPlayer);
-      final navigationRect = tester.getRect(find.byType(NavigationBar));
+      final navigationRect = tester.getRect(find.byType(TrapezoidBottomNavigationBar));
       expect(playerRect.left, greaterThanOrEqualTo(14));
       expect(
         tester.getCenter(find.byType(MiniPlayerBar)).dy,
@@ -723,7 +724,7 @@ Future<_Harness> _pumpApp(
 
 Future<void> _tapTab(WidgetTester tester, String label) async {
   await tester.tap(
-    find.descendant(of: find.byType(NavigationBar), matching: find.text(label)),
+    find.descendant(of: find.byType(TrapezoidBottomNavigationBar), matching: find.text(label)),
   );
   await _pumpUi(tester);
 }
