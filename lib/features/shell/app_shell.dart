@@ -891,32 +891,29 @@ class _AppShellState extends ConsumerState<AppShell>
                               builder: (context, page) {
                                 final p = _swipeBack.value;
                                 if (p <= 0) return page!;
-                                // iOS 原生侧滑：页面整体跟随手指右移，左侧露出
-                                // 下层；只做平移 + 圆角 + 投影，不缩放、不淡出。
-                                // 避免 Opacity/Transform.scale 触发的额外合成层，
-                                // 让帧率保持流畅。
+                                // 卡片缩放回退：页面跟随手指右移 + 缩小成圆角
+                                // 卡片，四周露出下层页面（与参考录屏一致）。
+                                // 只做 Transform（GPU 层变换，不重绘内容）+ 圆角
+                                // 裁剪，不用 Opacity——半透明会触发额外合成层导致
+                                // 卡顿。手指停顿即悬停，因为进度完全跟随指针。
                                 final radius = SwipeBackMotion.radius(p);
                                 return Transform.translate(
-                                  offset: SwipeBackMotion.translate(
-                                    p,
-                                    viewport.width,
-                                  ),
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(
-                                            alpha: 0.22,
-                                          ),
-                                          blurRadius: 18,
-                                          spreadRadius: -4,
-                                          offset: const Offset(-6, 0),
-                                        ),
-                                      ],
+                                  offset: Offset(
+                                    SwipeBackMotion.translateX(
+                                      p,
+                                      viewport.width,
                                     ),
+                                    SwipeBackMotion.translateY(
+                                      p,
+                                      viewport.height,
+                                    ),
+                                  ),
+                                  child: Transform.scale(
+                                    scale: SwipeBackMotion.scale(p),
+                                    alignment: Alignment.center,
                                     child: ClipRRect(
-                                      borderRadius: BorderRadius.horizontal(
-                                        left: Radius.circular(radius),
+                                      borderRadius: BorderRadius.all(
+                                        Radius.circular(radius),
                                       ),
                                       child: page,
                                     ),
