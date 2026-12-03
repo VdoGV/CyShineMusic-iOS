@@ -25,6 +25,7 @@ import 'features/shell/shell_navigation.dart';
 import 'features/shell/shell_page_storage.dart';
 import 'features/shell/shell_page_frame.dart';
 import 'features/shell/shell_route_utils.dart';
+import 'features/shell/swipe_back.dart';
 import 'features/songs/songs_page.dart';
 import 'theme/app_motion.dart';
 
@@ -384,6 +385,8 @@ CustomTransitionPage<void> _fadeThroughPage(
 /// 而不是返回，直接隐藏，不播放收回动画——新 tab 由 AppShell 自己过渡。
 /// 系统返回键 pop 时 GoRouter 尚未更新位置，仍在发现区，照常收回。
 bool _leavesDiscovery(BuildContext context) {
+  // 右滑返回时页面已用卡片缩放动画飞走，跳过路由自身的收回动画，避免叠加。
+  if (swipeBackCommitting.value) return true;
   final location = GoRouter.of(context).routerDelegate.currentConfiguration;
   return !isDiscoveryLocation(location.uri.path);
 }

@@ -21,12 +21,14 @@ import 'player_transition.dart';
 import 'shell_bottom_area.dart';
 import 'shell_route_utils.dart';
 import 'shell_toolbar_visibility.dart';
+import 'swipe_back.dart';
 import 'tab_location_memory.dart';
 import 'widgets/bottom_toolbar.dart';
 import 'widgets/discovery_category_fab.dart';
 import 'widgets/dual_capsule_bottom_navigation.dart';
 import 'widgets/native_bottom_navigation.dart';
 import 'widgets/search_paging_fab.dart';
+import 'widgets/shell_header.dart';
 import 'widgets/toolbar_metrics.dart';
 import 'widgets/toolbar_capsule.dart';
 
@@ -67,6 +69,13 @@ class _AppShellState extends ConsumerState<AppShell>
   /// dragging the player — the page itself never animates.
   late final AnimationController _pull;
   late final PlayerPullGestures _pullGestures;
+
+  /// 子页面右滑返回进度：0 正常显示，1 页面完全缩小飞走。手势跟手改写它，
+  /// 松手用与播放页退回胶囊相同的 [PlayerSpringSimulation] 收尾。
+  late final AnimationController _swipeBack;
+  bool _swipeBackActive = false;
+  double _swipeBackStart = 0;
+  int _swipeBackGeneration = 0;
 
   /// Mounted lazily on first pull and never torn down again, so the backdrop's
   /// async blur pipeline only ever runs its cold start once.
@@ -114,6 +123,7 @@ class _AppShellState extends ConsumerState<AppShell>
       startsOnPlayer ? widget.playerReturnLocation : widget.routeLocation,
       '/songs',
     );
+    _swipeBack = AnimationController(vsync: this, value: 0);
     _coverRotation = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 24),
@@ -153,6 +163,7 @@ class _AppShellState extends ConsumerState<AppShell>
     _transition.dispose();
     _coverRotation.dispose();
     _pull.dispose();
+    _swipeBack.dispose();
     super.dispose();
   }
 
@@ -375,6 +386,102 @@ class _AppShellState extends ConsumerState<AppShell>
         index: routeLocation,
       };
     });
+  }
+
+  /// 只有「子页面」响应右滑返回：顶级三页（发现/歌曲/设置）与播放页不参与，
+  /// 播放器拖拽中、批量模式、键盘弹起时也不启用，避免与横向滚动/输入冲突。
+  bool get _canSwipeBack {
+    final location = widget.location;
+    if (location == '/player') return false;
+    if (_isTopLevelMenuLocation(location)) return false;
+    // 搜索页/下载页是带输入框或工具属性的功能页：横滑多为文本选择/列表
+    // 操作，且已有明确的返回箭头，不参与右滑返回。
+    if (location == '/songs/search' || location == '/downloads') return false;
+    if (_pullActive || _settleTarget == 0 || _pull.value > 0) return false;
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) return false;
+    if (isSongsLibraryLocation(location) &&
+        ref.read(songsToolbarStateProvider).batchMode) {
+      return false;
+    }
+    if (isPlaylistDetailLocation(location) &&
+        ref.read(playlistDetailToolbarStateProvider).batchMode) {
+      return false;
+    }
+    return true;
+  }
+
+  void _handleSwipeBackStart(DragStartDetails details) {
+    if (!_canSwipeBack) return;
+    _swipeBack.stop();
+    _swipeBackGeneration++;
+    _swipeBackActive = true;
+    _swipeBackStart = _swipeBack.value;
+    swipeBackCommitting.value = false;
+    _releaseRouteFocus();
+  }
+
+  void _handleSwipeBackUpdate(DragUpdateDetails details) {
+    if (!_swipeBackActive) return;
+    final travel = SwipeBackMotion.travel(MediaQuery.sizeOf(context).width);
+    // 手指向右滑：dx 为正，进度增加。
+    _swipeBack.value = (_swipeBackStart + details.delta.dx / travel)
+        .clamp(0.0, 1.0)
+        .toDouble();
+  }
+
+  void _handleSwipeBackEnd(DragEndDetails details) {
+    if (!_swipeBackActive) return;
+    _swipeBackActive = false;
+    final commit = SwipeBackMotion.shouldCommit(
+      progress: _swipeBack.value,
+      velocityDx: details.velocity.pixelsPerSecond.dx,
+    );
+    _animateSwipeBack(commit ? 1 : 0, velocityDx: details.velocity.pixelsPerSecond.dx);
+  }
+
+  void _handleSwipeBackCancel() {
+    if (!_swipeBackActive) return;
+    _swipeBackActive = false;
+    _animateSwipeBack(0);
+  }
+
+  Future<void> _animateSwipeBack(
+    double target, {
+    double velocityDx = 0,
+  }) async {
+    final generation = ++_swipeBackGeneration;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _swipeBack.value = target;
+    } else {
+      final travel = SwipeBackMotion.travel(MediaQuery.sizeOf(context).width);
+      try {
+        await _swipeBack
+            .animateWith(
+              PlayerSpringSimulation(
+                _swipeBack.value,
+                target,
+                velocityDx / travel,
+                distanceTolerance:
+                    0.01 / (MediaQuery.devicePixelRatioOf(context) * travel),
+              ),
+            )
+            .orCancel;
+      } on TickerCanceled {
+        return;
+      }
+    }
+    if (!mounted || generation != _swipeBackGeneration) return;
+    if (target >= 1) {
+      // 页面已缩小飞走：标记提交，跳过路由自身的退场动画，再执行导航返回。
+      swipeBackCommitting.value = true;
+      navigateShellBack(
+        context,
+        location: widget.location,
+        playlistBackLocation: widget.playlistBackLocation,
+      );
+    }
+    // 复位进度：新页面即刻正常显示（拖拽/回弹都已结束）。
+    _swipeBack.value = 0;
   }
 
   Future<bool> _handleBackButton() async {
@@ -723,24 +830,72 @@ class _AppShellState extends ConsumerState<AppShell>
                       color: pageBackground,
                       // Keep the outer navigator mounted across tab changes;
                       // its StatefulShellRoute owns the retained branch stacks.
-                      child: FadeTransition(
-                        opacity: _contentFadeOpacity,
-                        child: RepaintBoundary(
-                        child: ClipRect(
-                          child: Listener(
-                            behavior: HitTestBehavior.translucent,
-                            onPointerUp: (_) => _finishToolbarScrollSequence(),
-                            onPointerCancel: (_) =>
-                                _finishToolbarScrollSequence(),
-                            child: NotificationListener<ScrollNotification>(
-                              onNotification: _handleToolbarScrollNotification,
-                              child: widget.child,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onHorizontalDragStart: _canSwipeBack
+                            ? _handleSwipeBackStart
+                            : null,
+                        onHorizontalDragUpdate: _canSwipeBack
+                            ? _handleSwipeBackUpdate
+                            : null,
+                        onHorizontalDragEnd: _canSwipeBack
+                            ? _handleSwipeBackEnd
+                            : null,
+                        onHorizontalDragCancel: _canSwipeBack
+                            ? _handleSwipeBackCancel
+                            : null,
+                        child: FadeTransition(
+                          opacity: _contentFadeOpacity,
+                          child: RepaintBoundary(
+                            child: AnimatedBuilder(
+                              animation: _swipeBack,
+                              builder: (context, page) {
+                                final p = _swipeBack.value;
+                                if (p <= 0) return page!;
+                                // 卡片缩放回退：与播放页退回胶囊同一套「缩小 +
+                                // 圆角化 + 位移」语言，跟随手指连续变化。
+                                final radius = SwipeBackMotion.radius(p);
+                                return Transform.translate(
+                                  offset: SwipeBackMotion.translate(
+                                    p,
+                                    viewport.width,
+                                  ),
+                                  child: Transform.scale(
+                                    scale: SwipeBackMotion.scale(p),
+                                    alignment: Alignment.center,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(
+                                        radius,
+                                      ),
+                                      child: Opacity(
+                                        opacity: SwipeBackMotion.opacity(p),
+                                        child: page,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: ClipRect(
+                                child: Listener(
+                                  behavior: HitTestBehavior.translucent,
+                                  onPointerUp: (_) =>
+                                      _finishToolbarScrollSequence(),
+                                  onPointerCancel: (_) =>
+                                      _finishToolbarScrollSequence(),
+                                  child: NotificationListener<
+                                    ScrollNotification
+                                  >(
+                                    onNotification:
+                                        _handleToolbarScrollNotification,
+                                    child: widget.child,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
                   ),
                   if (contentLocation == '/')
                     const Positioned.fill(
