@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -70,12 +71,19 @@ class _AppShellState extends ConsumerState<AppShell>
   late final AnimationController _pull;
   late final PlayerPullGestures _pullGestures;
 
-  /// 子页面右滑返回进度：0 正常显示，1 页面完全缩小飞走。手势跟手改写它，
+  /// 子页面右滑返回进度：0 正常显示，1 页面完全滑出。手势跟手改写它，
   /// 松手用与播放页退回胶囊相同的 [PlayerSpringSimulation] 收尾。
   late final AnimationController _swipeBack;
-  bool _swipeBackActive = false;
   double _swipeBackStart = 0;
   int _swipeBackGeneration = 0;
+
+  /// 侧滑返回用原始指针事件驱动，手指一动就即时跟手，避开 GestureDetector
+  /// 与子页面滚动竞争时的竞技场判定延迟（这正是"划很远才识别"的根因）。
+  int? _swipePointerId;
+  double _swipeStartX = 0;
+  double _swipeStartY = 0;
+  int _swipeLock = 0; // 0 未定 / 1 返回手势 / 2 交给页面自己滚动
+  VelocityTracker? _swipeVelocityTracker;
 
   /// Mounted lazily on first pull and never torn down again, so the backdrop's
   /// async blur pipeline only ever runs its cold start once.
@@ -410,38 +418,77 @@ class _AppShellState extends ConsumerState<AppShell>
     return true;
   }
 
-  void _handleSwipeBackStart(DragStartDetails details) {
+  void _handleSwipeDown(PointerDownEvent event) {
     if (!_canSwipeBack) return;
     _swipeBack.stop();
     _swipeBackGeneration++;
-    _swipeBackActive = true;
+    _swipePointerId = event.pointer;
+    _swipeStartX = event.localPosition.dx;
+    _swipeStartY = event.localPosition.dy;
+    _swipeLock = 0;
     _swipeBackStart = _swipeBack.value;
     swipeBackCommitting.value = false;
-    _releaseRouteFocus();
+    _swipeVelocityTracker = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.localPosition);
   }
 
-  void _handleSwipeBackUpdate(DragUpdateDetails details) {
-    if (!_swipeBackActive) return;
+  void _handleSwipeMove(PointerMoveEvent event) {
+    if (_swipePointerId != event.pointer) return;
+    final tracker = _swipeVelocityTracker;
+    if (tracker == null) return;
+    tracker.addPosition(event.timeStamp, event.localPosition);
+
+    final dx = event.localPosition.dx - _swipeStartX;
+    final dy = event.localPosition.dy - _swipeStartY;
+
+    if (_swipeLock == 0) {
+      // 首次判定：水平右移为主才接管为返回手势；明显的上下滑动让给页面滚动。
+      if (dx > 6 && dx.abs() > dy.abs() * 1.2) {
+        _swipeLock = 1;
+        _releaseRouteFocus();
+      } else if (dy.abs() > 6) {
+        _swipeLock = 2;
+        return;
+      } else {
+        return;
+      }
+    }
+    if (_swipeLock != 1) return;
+
+    // 手指向右滑：dx 为正，进度即时跟随，没有竞技场等待。
     final travel = SwipeBackMotion.travel(MediaQuery.sizeOf(context).width);
-    // 手指向右滑：dx 为正，进度增加。
-    _swipeBack.value = (_swipeBackStart + details.delta.dx / travel)
+    _swipeBack.value = (_swipeBackStart + dx / travel)
         .clamp(0.0, 1.0)
         .toDouble();
   }
 
-  void _handleSwipeBackEnd(DragEndDetails details) {
-    if (!_swipeBackActive) return;
-    _swipeBackActive = false;
+  void _handleSwipeUp(PointerUpEvent event) {
+    if (_swipePointerId != event.pointer) return;
+    _swipePointerId = null;
+    final tracker = _swipeVelocityTracker;
+    _swipeVelocityTracker = null;
+    if (_swipeLock != 1) {
+      _swipeLock = 0;
+      return;
+    }
+    _swipeLock = 0;
+    final velocityDx = tracker?.getVelocityEstimate()?.pixelsPerSecond.dx ?? 0;
     final commit = SwipeBackMotion.shouldCommit(
       progress: _swipeBack.value,
-      velocityDx: details.velocity.pixelsPerSecond.dx,
+      velocityDx: velocityDx,
     );
-    _animateSwipeBack(commit ? 1 : 0, velocityDx: details.velocity.pixelsPerSecond.dx);
+    _animateSwipeBack(commit ? 1 : 0, velocityDx: velocityDx);
   }
 
-  void _handleSwipeBackCancel() {
-    if (!_swipeBackActive) return;
-    _swipeBackActive = false;
+  void _handleSwipeCancel(PointerCancelEvent event) {
+    if (_swipePointerId != event.pointer) return;
+    _swipePointerId = null;
+    _swipeVelocityTracker = null;
+    if (_swipeLock != 1) {
+      _swipeLock = 0;
+      return;
+    }
+    _swipeLock = 0;
     _animateSwipeBack(0);
   }
 
@@ -830,20 +877,12 @@ class _AppShellState extends ConsumerState<AppShell>
                       color: pageBackground,
                       // Keep the outer navigator mounted across tab changes;
                       // its StatefulShellRoute owns the retained branch stacks.
-                      child: GestureDetector(
+                      child: Listener(
                         behavior: HitTestBehavior.translucent,
-                        onHorizontalDragStart: _canSwipeBack
-                            ? _handleSwipeBackStart
-                            : null,
-                        onHorizontalDragUpdate: _canSwipeBack
-                            ? _handleSwipeBackUpdate
-                            : null,
-                        onHorizontalDragEnd: _canSwipeBack
-                            ? _handleSwipeBackEnd
-                            : null,
-                        onHorizontalDragCancel: _canSwipeBack
-                            ? _handleSwipeBackCancel
-                            : null,
+                        onPointerDown: _canSwipeBack ? _handleSwipeDown : null,
+                        onPointerMove: _canSwipeBack ? _handleSwipeMove : null,
+                        onPointerUp: _canSwipeBack ? _handleSwipeUp : null,
+                        onPointerCancel: _canSwipeBack ? _handleSwipeCancel : null,
                         child: FadeTransition(
                           opacity: _contentFadeOpacity,
                           child: RepaintBoundary(
@@ -852,25 +891,34 @@ class _AppShellState extends ConsumerState<AppShell>
                               builder: (context, page) {
                                 final p = _swipeBack.value;
                                 if (p <= 0) return page!;
-                                // 卡片缩放回退：与播放页退回胶囊同一套「缩小 +
-                                // 圆角化 + 位移」语言，跟随手指连续变化。
+                                // iOS 原生侧滑：页面整体跟随手指右移，左侧露出
+                                // 下层；只做平移 + 圆角 + 投影，不缩放、不淡出。
+                                // 避免 Opacity/Transform.scale 触发的额外合成层，
+                                // 让帧率保持流畅。
                                 final radius = SwipeBackMotion.radius(p);
                                 return Transform.translate(
                                   offset: SwipeBackMotion.translate(
                                     p,
                                     viewport.width,
                                   ),
-                                  child: Transform.scale(
-                                    scale: SwipeBackMotion.scale(p),
-                                    alignment: Alignment.center,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.22,
+                                          ),
+                                          blurRadius: 18,
+                                          spreadRadius: -4,
+                                          offset: const Offset(-6, 0),
+                                        ),
+                                      ],
+                                    ),
                                     child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(
-                                        radius,
+                                      borderRadius: BorderRadius.horizontal(
+                                        left: Radius.circular(radius),
                                       ),
-                                      child: Opacity(
-                                        opacity: SwipeBackMotion.opacity(p),
-                                        child: page,
-                                      ),
+                                      child: page,
                                     ),
                                   ),
                                 );
