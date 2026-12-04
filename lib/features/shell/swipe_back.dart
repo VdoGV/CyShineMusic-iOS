@@ -8,31 +8,29 @@ import 'player_transition.dart';
 /// SkippableExitTransition 读取它。
 final ValueNotifier<bool> swipeBackCommitting = ValueNotifier<bool>(false);
 
-/// 子页面右滑返回的几何与判定。**完全照搬播放页退回胶囊的缩放机制**：
-/// 表面用 [PlayerMotion.surface] 的 RRect 插值（全屏矩形缩到目标卡片，圆角
-/// 随尺寸联动），松手用同一个 [PlayerSpringSimulation] 弹簧收尾。这里只把
-/// 触发方式从「下拉播放器」换成「右滑子页面」，不再自造缩放参数。
+/// 子页面右滑返回的几何与判定。**完全照搬播放页退回胶囊的机制**：
+/// 表面 RRect 就是播放器胶囊的真实 rect，用同一个 [PlayerMotion.surface]
+/// 从全屏插值到胶囊（全屏 → 底部胶囊），松手用同一个
+/// [PlayerSpringSimulation] 弹簧收尾。这里只把触发手势从「下拉播放器」
+/// 换成「右滑子页面」，不再自造任何缩放参数或终点矩形。
 abstract final class SwipeBackMotion {
   /// 一次完整返回对应的手势行程（逻辑像素）。约为屏幕宽度的四分之一。
   static const double travelRatio = 0.25;
 
   static double travel(double viewportWidth) => viewportWidth * travelRatio;
 
-  /// 右滑返回时页面缩到的目标卡片：居中、缩到 78%，四周露出下层页面。
-  static Rect collapsedSurface(Size viewport) {
-    final w = viewport.width * 0.78;
-    final h = viewport.height * 0.78;
-    return Rect.fromCenter(
-      center: Offset(viewport.width / 2, viewport.height / 2),
-      width: w,
-      height: h,
-    );
-  }
-
-  /// 直接复用播放器胶囊的表面插值：progress=0 全屏，progress=1 缩成卡片。
-  /// PlayerMotion.surface 的 progress 语义相反（1=全屏），故取 1-progress。
-  static RRect surface(Size viewport, double progress) =>
-      PlayerMotion.surface(collapsedSurface(viewport), viewport, 1 - progress);
+  /// 右滑返回的表面：直接复用播放器胶囊的真实终点几何。
+  /// [capsule] 必须传入 [PlayerTransition.sourceSurface]——即屏幕底部那条
+  /// 播放胶囊的 rect（宽≈屏宽、高≈56、贴底），而不是自造的居中卡片。
+  ///
+  /// PlayerMotion.surface 的 progress 语义是 1=全屏、0=胶囊；
+  /// 右滑进度相反（0=全屏、1=已返回），故取 1 - progress。
+  static RRect surface({
+    required Rect capsule,
+    required Size viewport,
+    required double progress,
+  }) =>
+      PlayerMotion.surface(capsule, viewport, 1 - progress);
 
   /// 松手是否提交返回：位移过半，或一次快速右甩且已有一定位移。
   static bool shouldCommit({

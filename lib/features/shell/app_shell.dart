@@ -891,15 +891,17 @@ class _AppShellState extends ConsumerState<AppShell>
                               builder: (context, page) {
                                 final p = _swipeBack.value;
                                 if (p <= 0) return page!;
-                                // 完全照搬播放页退回胶囊的缩放机制：表面用
-                                // PlayerMotion.surface 的 RRect 插值，裁剪用同一个
-                                // _PlayerSurfaceClipper，页面内容映射到该矩形。圆角
-                                // 随尺寸联动，不再自造 scale/radius 参数。手指停顿
-                                // 即悬停——进度完全跟随指针；松手由 PlayerSpringSimulation
-                                // 弹簧收尾（见 _animateSwipeBack）。
+                                // 完全照搬播放页退回胶囊的缩放机制：表面 RRect
+                                // 就是播放器胶囊的真实 rect（_transition.sourceSurface），
+                                // 用同一个 PlayerMotion.surface 从全屏插值到胶囊，
+                                // 裁剪用同一个 _PlayerSurfaceClipper，页面内容按
+                                // surface 等比映射进去。唯一区别是触发手势从
+                                // 「下拉播放器」换成「右滑子页面」。终点几何和圆角
+                                // 全部来自播放器胶囊，不再自造任何 scale/radius 参数。
                                 final surface = SwipeBackMotion.surface(
-                                  viewport,
-                                  p,
+                                  capsule: _transition.sourceSurface,
+                                  viewport: viewport,
+                                  progress: p,
                                 );
                                 final rect = surface.outerRect;
                                 return ClipRRect(
