@@ -25,6 +25,7 @@ import 'features/music_sources/music_source_update_prompt.dart';
 import 'features/player/player_controller.dart';
 import 'features/player/live_activity_service.dart';
 import 'features/player/music_home_widget_service.dart';
+import 'features/player/player_resume_navigation.dart';
 import 'features/songs/local_song_scan_cache.dart';
 import 'features/startup/startup_gate.dart';
 import 'features/update/app_update_prompt.dart';
@@ -61,6 +62,8 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
   bool _sourceUpdatePromptsReady = false;
   MusicHomeWidgetService? _homeWidgetService;
   LiveActivityService? _liveActivityService;
+  /// 记录 App 是否曾真正离开过前台。首次冷启动的 resumed 不应触发跳转。
+  bool _hasBackgrounded = false;
 
   @override
   void initState() {
@@ -129,8 +132,37 @@ class _CyShineMusicAppState extends ConsumerState<CyShineMusicApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 离开活跃态就置位，覆盖两条路径：
+    //   · 切后台 / 锁屏（paused）
+    //   · 前台下拉控制中心 / 通知中心（inactive）——录屏里就是这条，
+    //     此时点音乐卡片回到 App 走的是 inactive → resumed，不会经过 paused。
+    // 首次冷启动的第一步是 resumed，之前没有 inactive/paused，故不会误触发。
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _hasBackgrounded = true;
+      return;
+    }
     if (state != AppLifecycleState.resumed || !mounted) return;
     unawaited(ref.read(webDavSyncControllerProvider.notifier).onAppResumed());
+    if (!_hasBackgrounded) return;
+    _hasBackgrounded = false;
+    _openPlayerFromNowPlayingCard();
+  }
+
+  /// iOS 控制中心 / 锁屏上的音乐卡片被点击后，系统只是把 App 激活到前台，
+  /// 并不会自动导航到播放页（`audio_service` 在 iOS 上没有卡片点击回调）。
+  /// 这里在回到前台且有正在播放的曲目时补上这一步，效果就是「点卡片回到
+  /// App 直接看到正在播放的歌曲」。
+  void _openPlayerFromNowPlayingCard() {
+    if (!shouldOpenPlayerOnNowPlayingResume(
+      isIOS: Platform.isIOS,
+      hasTrack: ref.read(playerControllerProvider).hasTrack,
+      currentPath: appRouter.routeInformationProvider.value.uri.path,
+    )) {
+      return;
+    }
+    final location = appRouter.routeInformationProvider.value.uri;
+    unawaited(appRouter.push<void>('/player', extra: location.toString()));
   }
 
   Future<void> _onStartupReady() async {
