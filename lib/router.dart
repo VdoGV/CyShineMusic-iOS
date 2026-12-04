@@ -332,14 +332,18 @@ CustomTransitionPage<void> _containerTransformPage(
         ? Duration.zero
         : AppMotion.long,
     reverseTransitionDuration: reduceMotion ? Duration.zero : AppMotion.medium,
-    transitionsBuilder: (_, animation, _, child) => SkippableExitTransition(
+    transitionsBuilder: (_, animation, _, child) => SwipeBackExitTransition(
       animation: animation,
-      skipExit: _leavesDiscovery,
-      child: ContainerTransformTransition(
+      exitChild: SkippableExitTransition(
         animation: animation,
-        origin: origin,
-        child: child,
+        skipExit: _leavesDiscovery,
+        child: ContainerTransformTransition(
+          animation: animation,
+          origin: origin,
+          child: child,
+        ),
       ),
+      child: child,
     ),
     child: child,
   );
@@ -363,18 +367,22 @@ CustomTransitionPage<void> _fadeThroughPage(
     reverseTransitionDuration: reduceMotion ? Duration.zero : AppMotion.short,
     transitionsBuilder: (_, animation, _, child) {
       final eased = animation.drive(CurveTween(curve: AppMotion.emphasized));
-      return SkippableExitTransition(
+      return SwipeBackExitTransition(
         animation: animation,
-        skipExit: _leavesDiscovery,
-        child: FadeTransition(
-          opacity: eased,
-          child: SlideTransition(
-            position: eased.drive(
-              Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero),
+        exitChild: SkippableExitTransition(
+          animation: animation,
+          skipExit: _leavesDiscovery,
+          child: FadeTransition(
+            opacity: eased,
+            child: SlideTransition(
+              position: eased.drive(
+                Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero),
+              ),
+              child: child,
             ),
-            child: child,
           ),
         ),
+        child: child,
       );
     },
     child: child,

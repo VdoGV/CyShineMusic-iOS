@@ -477,7 +477,43 @@ class _AppShellState extends ConsumerState<AppShell>
       progress: _swipeBack.value,
       velocityDx: velocityDx,
     );
-    _animateSwipeBack(commit ? 1 : 0, velocityDx: velocityDx);
+    if (commit) {
+      _commitSwipeBack();
+    } else {
+      _animateSwipeBack(0, velocityDx: velocityDx);
+    }
+  }
+
+  /// 提交返回：立刻 pop，让父页面在退场动画的整个过程中都已经 mount 在底下。
+  ///
+  /// 这是消除「空白延迟」的关键——旧实现是先 await 弹簧把当前页缩到胶囊飞走、
+  /// 最后才 pop，那几百毫秒里当前页已不可见、父页还没上树，露出纯色背景。
+  /// 现在松手即 pop，当前页作为离开页由路由的 [SwipeBackExitTransition] 从
+  /// 松手进度继续缩到胶囊，父页作为进入页同时在底下绘制——与播放页退回胶囊
+  /// 完全是同一种层级关系。
+  void _commitSwipeBack() {
+    _swipeBackGeneration++;
+    swipeBackStartProgress.value = _swipeBack.value;
+    swipeBackCommitting.value = true;
+    // shell-content 的跟手缩放立即归零，否则会把刚进入的父页一起缩小。
+    // 同一帧内路由退场动画从 swipeBackStartProgress 接管，视觉无缝衔接。
+    _swipeBack.value = 0;
+    navigateShellBack(
+      context,
+      location: widget.location,
+      playlistBackLocation: widget.playlistBackLocation,
+    );
+    // 保险：极少数走 context.go（无栈可退）的分支不会产生路由退场动画，
+    // 标记不会被 SwipeBackExitTransition 清掉。延时强制复位，避免卡死。
+    unawaited(_clearSwipeCommitAfterExit());
+  }
+
+  Future<void> _clearSwipeCommitAfterExit() async {
+    await Future<void>.delayed(AppMotion.long);
+    if (swipeBackCommitting.value) {
+      swipeBackCommitting.value = false;
+      swipeBackStartProgress.value = 0;
+    }
   }
 
   void _handleSwipeCancel(PointerCancelEvent event) {
@@ -518,16 +554,7 @@ class _AppShellState extends ConsumerState<AppShell>
       }
     }
     if (!mounted || generation != _swipeBackGeneration) return;
-    if (target >= 1) {
-      // 页面已缩小飞走：标记提交，跳过路由自身的退场动画，再执行导航返回。
-      swipeBackCommitting.value = true;
-      navigateShellBack(
-        context,
-        location: widget.location,
-        playlistBackLocation: widget.playlistBackLocation,
-      );
-    }
-    // 复位进度：新页面即刻正常显示（拖拽/回弹都已结束）。
+    // 回弹结束，进度已归零；提交路径走 _commitSwipeBack，不经过这里。
     _swipeBack.value = 0;
   }
 
