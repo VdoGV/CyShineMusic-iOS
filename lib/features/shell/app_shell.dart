@@ -891,30 +891,25 @@ class _AppShellState extends ConsumerState<AppShell>
                               builder: (context, page) {
                                 final p = _swipeBack.value;
                                 if (p <= 0) return page!;
-                                // 卡片缩放回退：页面跟随手指右移 + 缩小成圆角
-                                // 卡片，四周露出下层页面（与参考录屏一致）。
-                                // 只做 Transform（GPU 层变换，不重绘内容）+ 圆角
-                                // 裁剪，不用 Opacity——半透明会触发额外合成层导致
-                                // 卡顿。手指停顿即悬停，因为进度完全跟随指针。
-                                final radius = SwipeBackMotion.radius(p);
-                                return Transform.translate(
-                                  offset: Offset(
-                                    SwipeBackMotion.translateX(
-                                      p,
-                                      viewport.width,
-                                    ),
-                                    SwipeBackMotion.translateY(
-                                      p,
-                                      viewport.height,
-                                    ),
-                                  ),
-                                  child: Transform.scale(
-                                    scale: SwipeBackMotion.scale(p),
-                                    alignment: Alignment.center,
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.all(
-                                        Radius.circular(radius),
-                                      ),
+                                // 完全照搬播放页退回胶囊的缩放机制：表面用
+                                // PlayerMotion.surface 的 RRect 插值，裁剪用同一个
+                                // _PlayerSurfaceClipper，页面内容映射到该矩形。圆角
+                                // 随尺寸联动，不再自造 scale/radius 参数。手指停顿
+                                // 即悬停——进度完全跟随指针；松手由 PlayerSpringSimulation
+                                // 弹簧收尾（见 _animateSwipeBack）。
+                                final surface = SwipeBackMotion.surface(
+                                  viewport,
+                                  p,
+                                );
+                                final rect = surface.outerRect;
+                                return ClipRRect(
+                                  clipper: _PlayerSurfaceClipper(surface),
+                                  child: Transform.translate(
+                                    offset: rect.topLeft,
+                                    child: Transform.scale(
+                                      scaleX: rect.width / viewport.width,
+                                      scaleY: rect.height / viewport.height,
+                                      alignment: Alignment.topLeft,
                                       child: page,
                                     ),
                                   ),

@@ -1,38 +1,38 @@
 import 'package:flutter/material.dart';
 
-/// 一次右滑返回已经「提交」——页面正在跟手右移缩小飞走，此时路由自己的
-/// 退场动画（container transform 收回 / fade-through）必须跳过，否则两套
-/// 动画叠加会闪现。AppShell 在提交时置位、路由重建归位；router 的
+import 'player_transition.dart';
+
+/// 一次右滑返回已经「提交」——页面正在跟手缩小飞走，此时路由自己的退场
+/// 动画（container transform 收回 / fade-through）必须跳过，否则两套动画
+/// 叠加会闪现。AppShell 在提交时置位、路由重建归位；router 的
 /// SkippableExitTransition 读取它。
 final ValueNotifier<bool> swipeBackCommitting = ValueNotifier<bool>(false);
 
-/// 子页面「卡片缩放回退」的几何与判定，复刻参考录屏里 iOS 交互式返回的
-/// 观感：页面跟随手指右移，同时缩小成一张带圆角的卡片，四周露出下层页面；
-/// 手指停顿则页面悬停，松手用与播放页退回胶囊相同的 AppMotion 弹簧收尾。
-///
-/// 刻意不用 Opacity 淡出——半透明会触发额外的离屏合成层，是之前卡顿的主因。
-/// 卡片的「露出下层」完全靠缩放 + 位移 + 圆角裁剪实现，不叠加透明层。
+/// 子页面右滑返回的几何与判定。**完全照搬播放页退回胶囊的缩放机制**：
+/// 表面用 [PlayerMotion.surface] 的 RRect 插值（全屏矩形缩到目标卡片，圆角
+/// 随尺寸联动），松手用同一个 [PlayerSpringSimulation] 弹簧收尾。这里只把
+/// 触发方式从「下拉播放器」换成「右滑子页面」，不再自造缩放参数。
 abstract final class SwipeBackMotion {
-  /// 一次完整返回对应的手势行程（逻辑像素）。约为屏幕宽度的四分之一：
-  /// 手指小幅右划即可跟手。
+  /// 一次完整返回对应的手势行程（逻辑像素）。约为屏幕宽度的四分之一。
   static const double travelRatio = 0.25;
 
   static double travel(double viewportWidth) => viewportWidth * travelRatio;
 
-  /// 卡片右移的水平距离。到达 progress=1 时右移约 62% 屏宽，配合缩放让
-  /// 卡片滑出屏幕右侧。
-  static double translateX(double progress, double viewportWidth) =>
-      progress * viewportWidth * 0.62;
+  /// 右滑返回时页面缩到的目标卡片：居中、缩到 78%，四周露出下层页面。
+  static Rect collapsedSurface(Size viewport) {
+    final w = viewport.width * 0.78;
+    final h = viewport.height * 0.78;
+    return Rect.fromCenter(
+      center: Offset(viewport.width / 2, viewport.height / 2),
+      width: w,
+      height: h,
+    );
+  }
 
-  /// 卡片同时略微下移，复刻录屏里卡片向下方沉入、四周露出下层的观感。
-  static double translateY(double progress, double viewportHeight) =>
-      progress * viewportHeight * 0.035;
-
-  /// 卡片缩放：从 1 缩到 0.78。缩小的卡片四周自然露出下方的父页面。
-  static double scale(double progress) => 1 - progress * 0.22;
-
-  /// 卡片圆角：从 0 增大到 30，四角圆滑（与参考录屏的圆角卡片一致）。
-  static double radius(double progress) => progress * 30;
+  /// 直接复用播放器胶囊的表面插值：progress=0 全屏，progress=1 缩成卡片。
+  /// PlayerMotion.surface 的 progress 语义相反（1=全屏），故取 1-progress。
+  static RRect surface(Size viewport, double progress) =>
+      PlayerMotion.surface(collapsedSurface(viewport), viewport, 1 - progress);
 
   /// 松手是否提交返回：位移过半，或一次快速右甩且已有一定位移。
   static bool shouldCommit({
